@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>工作表1 - 專案追蹤.xlsx</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Calibri,"Microsoft JhengHei",Arial,sans-serif;background:#0f1115;color:#c9ced6;font-size:13px}
+.toolbar{background:#171b21;border-bottom:1px solid #23272f;padding:6px 10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.toolbar .file{color:#e5e7eb;font-weight:600;margin-right:8px}
+button{font:inherit;font-size:12px;padding:4px 10px;border:1px solid #2b3038;background:#1a1e25;border-radius:3px;cursor:pointer;color:#c9ced6}
+button.on{background:#232936;border-color:#3b4356;color:#e5e7eb}
+.formula{display:flex;gap:8px;align-items:center;background:#12151a;border-bottom:1px solid #23272f;padding:4px 10px;color:#8a929c}
+.formula .cellref{border:1px solid #2b3038;padding:2px 10px;min-width:52px;text-align:center;color:#c9ced6;background:#171b21}
+#status{margin-left:auto;font-size:12px}
+.gridwrap{overflow:auto;max-height:calc(100vh - 150px)}
+table{border-collapse:collapse;background:#12151a;min-width:760px;width:100%}
+th,td{border:1px solid #20242c;padding:4px 8px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+th{background:#1a1e25;color:#8a929c;font-weight:500;text-align:center}
+td:first-child,th:first-child{background:#1a1e25;color:#6b7280;text-align:center;width:38px}
+td.name{text-align:left;color:#e5e7eb}
+tr.sel td{background:#1c2129}
+.up{color:#c45a5a}.dn{color:#4f9d6c}.flat{color:#6b7280}
+.kpi td{font-size:15px;font-weight:600;color:#e5e7eb}
+.kpi td:first-child{font-size:13px}
+.charts{display:grid;grid-template-columns:1fr;gap:0;border-top:1px solid #23272f}
+.chartbox{background:#12151a;border-right:1px solid #20242c;padding:8px 10px}
+.chartbox h3{margin:2px 0 6px;font-size:13px;font-weight:600;color:#c9ced6}
+svg{width:100%;height:220px;display:block}
+.tabs{display:flex;gap:2px;background:#171b21;border-top:1px solid #23272f;padding:4px 10px 0}
+.tabs button{border-bottom:none;border-radius:4px 4px 0 0}
+.note{padding:6px 10px;color:#6b7280;font-size:12px;background:#12151a}
+@media(max-width:760px){.charts{grid-template-columns:1fr}}
+</style></head><body>
+<div class="toolbar"><span class="file">專案追蹤.xlsx</span>
+<button id="b20" class="on">前 20 項</button><button id="b50">前 50 項</button>
+<button id="refresh">重新整理</button><button id="auto" class="on">自動更新：開</button></div>
+<div class="formula"><span class="cellref" id="cellref">A1</span><span><i>fx</i></span><span id="fx">=SUM(權重加權漲跌)</span><span id="status">載入中…</span></div>
+<div class="gridwrap"><table id="grid"></table></div>
+<div class="charts">
+<div class="chartbox"><h3>大盤走勢（加權指數相對昨收 %）</h3><div id="chOverall"></div></div>
+
+</div>
+<div class="note">資料來源：證交所即時行情優先、Yahoo 延遲行情備援（走勢圖為盤中 5 分鐘）；以現貨推估期貨方向，僅供研究，不構成投資建議。</div>
+<div class="tabs"><button class="on">儀表板</button><button id="tab2">個股走勢</button><button id="tab3">明細</button></div>
+<script>
+const STOCKS=[
+["2330","台積電",1720],["2454","聯發科",185.9],["2317","鴻海",95.4],["2308","台達電",87.5],["3711","日月光投控",72.4],
+["2881","富邦金",55.2],["1303","南亞",48.9],["2882","國泰金",42.9],["2412","中華電",40.5],["2383","台光電",40.5],
+["2382","廣達",35.7],["2891","中信金",33.7],["2303","聯電",33.2],["3037","欣興",31.7],["2408","南亞科",31.3],
+["2345","智邦",30.2],["3017","奇鋐",29.4],["6669","緯穎",29.2],["3443","創意",27.4],["2885","元大金",24.8],
+["3653","健策",24.1],["2887","台新新光金",24.0],["2395","研華",22.4],["2327","國巨",21.8],["6505","台塑化",20.7],
+["2884","玉山金",20.5],["2886","兆豐金",20.0],["2357","華碩",18.1],["2603","長榮",17.3],["3008","大立光",16.9],
+["2059","川湖",16.9],["6446","藥華藥",16.2],["2880","華南金",15.7],["2890","永豐金",15.7],["3231","緯創",15.6],
+["7769","鴻勁",15.2],["5274","信驊",15.1,"otc"],["2344","華邦電",15.0],["2892","第一金",15.0],["2883","凱基金",14.9],
+["2301","光寶科",14.6],["1216","統一",13.2],["2360","致茂",13.0],["3661","世芯-KY",12.4],["5880","合庫金",12.1],
+["2379","瑞昱",12.0],["3045","台灣大",11.8],["4904","遠傳",11.4],["1301","台塑",11.1],["6223","旺矽",10.5,"otc"]];
+let N=20,sel="2330",auto=true,timer=null,last=null,seriesData=null,indexSeries=null;
+const $=id=>document.getElementById(id);
+const num=v=>{const n=parseFloat(v);return isNaN(n)?null:n};
+const firstNum=s=>{if(!s)return null;for(const p of String(s).split("_")){const n=num(p);if(n!==null)return n}return null};
+const sumNums=s=>!s?0:String(s).split("_").reduce((a,p)=>a+(num(p)||0),0);
+async function fetchJson(url,ms=15000){const c=new AbortController();const t=setTimeout(()=>c.abort(),ms);
+ try{const r=await fetch(url,{signal:c.signal,cache:"no-store"});if(!r.ok)throw new Error(r.status);return await r.json()}finally{clearTimeout(t)}}
+const PROXIES=["https://corsproxy.site/?","https://corsproxy.link/?","https://api.allorigins.win/raw?url="];
+async function viaProxies(target){let e;for(const p of PROXIES){try{return await fetchJson(p+encodeURIComponent(target))}catch(x){e=x}}throw e}
+async function loadMIS(){
+ const list=STOCKS.slice(0,N),out={};let index=null,time=null;
+ for(let i=0;i<list.length;i+=25){
+  const batch=list.slice(i,i+25);
+  const ex=batch.map(s=>(s[3]||"tse")+"_"+s[0]+".tw").join("|")+(i===0?"|tse_t00.tw":"");
+  const d=await viaProxies("https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch="+ex+"&json=1&delay=0&_="+Date.now());
+  for(const m of d.msgArray||[]){
+   if(m.c==="t00"){const z=num(m.z),y=num(m.y);if(z&&y)index={v:z,pct:(z/y-1)*100};continue}
+   let z=num(m.z);const bid=firstNum(m.b),ask=firstNum(m.a);
+   if(z===null&&bid&&ask)z=(bid+ask)/2;if(z===null)z=bid||ask;
+   const y=num(m.y);if(!z||!y)continue;
+   const bq=sumNums(m.g),aq=sumNums(m.f);
+   out[m.c]={price:z,prev:y,pct:(z/y-1)*100,hi:num(m.h),lo:num(m.l),force:(bq+aq)?(bq-aq)/(bq+aq):0};
+   if(m.tlong)time=new Date(+m.tlong);
+  }
+ }
+ if(Object.keys(out).length<list.length*0.8)throw new Error("incomplete");
+ return{data:out,index,time,source:"證交所即時行情"};
+}
+async function loadSpark(){
+ const list=STOCKS.slice(0,N),out={},ser={};let index=null,time=null;
+ const syms=list.map(s=>s[0]+(s[3]==="otc"?".TWO":".TW")).concat(["^TWII"]);
+ for(let i=0;i<syms.length;i+=15){
+  const batch=syms.slice(i,i+15);
+  let d=null;
+  for(const host of ["query1","query2"]){try{d=await viaProxies("https://"+host+".finance.yahoo.com/v8/finance/spark?symbols="+encodeURIComponent(batch.join(","))+"&range=1d&interval=5m&_="+Date.now());break}catch(e){}}
+  if(!d)continue;
+  for(const sym of batch){const q=d[sym];if(!q||!q.close)continue;
+   const prev=q.chartPreviousClose||q.previousClose;if(!prev)continue;
+   const pts=(q.timestamp||[]).map((t,i)=>({t,v:q.close[i]!=null?(q.close[i]/prev-1)*100:null})).filter(p=>p.v!==null);
+   const closes=q.close.filter(v=>v!=null);if(!closes.length)continue;
+   const price=closes[closes.length-1];
+   if(q.timestamp&&q.timestamp.length)time=new Date(q.timestamp[q.timestamp.length-1]*1000);
+   if(sym==="^TWII"){index={v:price,pct:(price/prev-1)*100};ser["^TWII"]=pts;continue}
+   const code=sym.split(".")[0];ser[code]=pts;
+   out[code]={price,prev,pct:(price/prev-1)*100,hi:Math.max(...closes),lo:Math.min(...closes),force:0};
+  }
+ }
+ if(!Object.keys(out).length)throw new Error("empty");
+ return{data:out,index,time,source:"Yahoo 延遲行情",series:ser};
+}
+async function loadIndexSeries(){
+ for(const host of ["query1","query2"]){
+  try{
+   const d=await viaProxies("https://"+host+".finance.yahoo.com/v8/finance/chart/%5ETWII?interval=5m&range=1d&_="+Date.now());
+   const r=d.chart.result[0],prev=r.meta.chartPreviousClose||r.meta.previousClose;
+   const closes=r.indicators.quote[0].close;
+   const pts=r.timestamp.map((t,i)=>({t,v:closes[i]!=null?(closes[i]/prev-1)*100:null})).filter(p=>p.v!==null);
+   if(pts.length>2)return pts;
+  }catch(e){}
+ }
+ return null;
+}
+function drawChart(el,lines){
+ const W=900,H=440,L=70,R=20,T=16,B=40;
+ const all=lines.flatMap(l=>l.pts.map(p=>p.v)).filter(v=>isFinite(v));
+ if(!all.length){el.innerHTML="<div style='color:#6b7280;padding:20px'>走勢資料載入中…</div>";return}
+ let mn=Math.min(...all,0),mx=Math.max(...all,0);const pad=(mx-mn)*0.12||0.5;mn-=pad;mx+=pad;
+ const maxLen=Math.max(...lines.map(l=>l.pts.length));
+ const x=i=>L+(W-L-R)*(maxLen>1?i/(maxLen-1):0.5),y=v=>T+(H-T-B)*(1-(v-mn)/(mx-mn));
+ let g="";
+ for(let i=0;i<=4;i++){const v=mn+(mx-mn)*i/4;
+  g+="<line x1='"+L+"' y1='"+y(v)+"' x2='"+(W-R)+"' y2='"+y(v)+"' stroke='#2b3038' stroke-width='1'/>"+
+     "<text x='8' y='"+(y(v)+6)+"' fill='#8a929c' font-size='22'>"+v.toFixed(1)+"%</text>"}
+ g+="<line x1='"+L+"' y1='"+y(0)+"' x2='"+(W-R)+"' y2='"+y(0)+"' stroke='#3b4356' stroke-width='1.5'/>";
+ for(const l of lines){
+  const pts=l.pts.map((p,i)=>x(i).toFixed(1)+","+y(p.v).toFixed(1)).join(" ");
+  g+="<polyline points='"+pts+"' fill='none' stroke='"+l.color+"' stroke-width='"+(l.width||3)+"' stroke-linejoin='round' stroke-linecap='round'/>"}
+ const pts=lines[0].pts;
+ if(pts.length){const f=t=>new Date(t*1000).toLocaleTimeString("zh-TW",{hour:"2-digit",minute:"2-digit",hour12:false});
+  g+="<text x='"+L+"' y='"+(H-10)+"' fill='#8a929c' font-size='22'>"+f(pts[0].t)+"</text>"+
+     "<text x='"+(W-R-70)+"' y='"+(H-10)+"' fill='#8a929c' font-size='22'>"+f(pts[pts.length-1].t)+"</text>"}
+ el.innerHTML="<svg viewBox='0 0 "+W+" "+H+"' preserveAspectRatio='none'>"+g+"</svg>";
+}
+function render(){
+ if(!last)return;
+ const list=STOCKS.slice(0,N);let wsum=0,wpct=0,score=0,up=0,dn=0;
+ const rows=list.map((s,i)=>{const d=last.data[s[0]];if(!d)return null;
+  const pos=(d.hi&&d.lo&&d.hi>d.lo)?Math.max(0,Math.min(1,(d.price-d.lo)/(d.hi-d.lo))):0.5;
+  const sc=Math.max(-5,Math.min(5,d.pct*1.2+(pos-0.5)*1.6+d.force*0.8));
+  wsum+=s[2];wpct+=s[2]*d.pct;score+=s[2]*sc;if(d.pct>0)up++;else if(d.pct<0)dn++;
+  return{s,d,pos,sc,i}});
+ const wp=wsum?wpct/wsum:0,sc=wsum?score/wsum:0;
+ const cls=v=>v>0?"up":v<0?"dn":"flat",sgn=v=>(v>0?"+":"")+v.toFixed(2);
+ let h="<tr><th></th><th>A</th><th>B</th><th>C</th><th>D</th><th>E</th><th>F</th><th>G</th><th>H</th></tr>";
+ h+="<tr class='kpi'><td>1</td><td class='name'>綜合指標</td><td class='"+cls(sc)+"'>"+sgn(sc)+"</td><td class='name'>權重加權</td><td class='"+cls(wp)+"'>"+sgn(wp)+"%</td><td class='name'>基準值</td><td>"+(last.index?last.index.v.toLocaleString(undefined,{maximumFractionDigits:2}):"—")+"</td><td class='name'>上升/下降</td><td>"+up+" / "+dn+"</td></tr>";
+ h+="<tr><th>2</th><th>項目</th><th>代號</th><th>目前值</th><th>變化%</th><th>昨收</th><th>區間位置</th><th>買盤力道</th><th>指標</th></tr>";
+ for(const r of rows){if(!r)continue;const{s,d,pos,sc:sv,i}=r;
+  h+="<tr data-code='"+s[0]+"' class='"+(s[0]===sel?"sel":"")+"'><td>"+(i+3)+"</td><td class='name'>"+s[1]+"</td><td class='flat'>"+s[0]+"</td><td>"+d.price.toLocaleString(undefined,{maximumFractionDigits:2})+"</td><td class='"+cls(d.pct)+"'>"+sgn(d.pct)+"%</td><td class='flat'>"+d.prev.toLocaleString(undefined,{maximumFractionDigits:2})+"</td><td>"+Math.round(pos*100)+"%</td><td class='"+cls(d.force)+"'>"+sgn(d.force)+"</td><td class='"+cls(sv)+"'>"+sgn(sv)+"</td></tr>"}
+ $("grid").innerHTML=h;
+ document.querySelectorAll("#grid tr[data-code]").forEach(tr=>tr.onclick=()=>{sel=tr.dataset.code;$("cellref").textContent="A"+(STOCKS.findIndex(s=>s[0]===sel)+3);render()});
+ const t=last.time?last.time.toLocaleString("zh-TW",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}):"";
+ $("status").textContent="已連線・"+last.source+"・"+t;
+ if(indexSeries&&indexSeries.length>2){
+  drawChart($("chOverall"),[{pts:indexSeries,color:"#c08a72",width:4}]);
+ }else{
+  $("chOverall").innerHTML="<div style='color:#6b7280;padding:20px'>大盤走勢資料載入失敗，按重新整理再試</div>";
+ }
+}
+async function load(){
+ $("status").textContent="更新中…";
+ const sparkP=loadSpark().catch(()=>null);
+ try{last=await loadMIS()}catch(e){const sp=await sparkP;if(sp){last=sp}else{$("status").textContent="連線失敗，按重新整理再試（VPN 可能阻擋）";return}}
+ const sp=await sparkP;if(sp&&sp.series)seriesData=sp.series;
+ indexSeries=await loadIndexSeries()||(seriesData?seriesData["^TWII"]:null);
+ if(!last.index&&sp)last.index=sp.index;
+ render();schedule();
+}
+function schedule(){clearTimeout(timer);if(auto)timer=setTimeout(load,60000)}
+function setN(n){N=n;$("b20").className=n===20?"on":"";$("b50").className=n===50?"on":"";load()}
+$("b20").onclick=()=>setN(20);$("b50").onclick=()=>setN(50);$("refresh").onclick=load;
+$("auto").onclick=()=>{auto=!auto;$("auto").className=auto?"on":"";$("auto").textContent="自動更新："+(auto?"開":"關");schedule()};
+$("tab2").onclick=()=>document.querySelector(".charts").scrollIntoView({behavior:"smooth"});
+$("tab3").onclick=()=>window.scrollTo({top:0,behavior:"smooth"});
+load();
+</script></body></html>

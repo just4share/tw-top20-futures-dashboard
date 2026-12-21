@@ -160,6 +160,9 @@
       </div>
       <h2 style="margin-top:18px">今日多空分數走勢（盤中累積，末值與儀表略有差異）</h2>
       <div class="chart-box" id="history"></div>
+      <h2 style="margin-top:18px">大盤走勢（相對昨收 %）</h2>
+      <div style="margin:6px 0"><button id="mTWII">加權指數</button> <button id="mKS11">KOSPI</button> <button id="mSOXL">SOXL</button> <span id="marketInfo" class="flat"></span></div>
+      <div class="chart-box" id="marketChart"><p class="flat" style="margin:8px 0">走勢載入中…</p></div>
     </section>
   </div>
 
@@ -376,7 +379,7 @@ function setStatus(kind, html){
 /* ---- 行情抓取 ----
    來源優先序：證交所 MIS 即時行情（含五檔 b/g）→ Yahoo 延遲行情備援。
    Google Finance 無公開 API、直連回驗證頁，不可用。
-   通道循序全部嘗試（不競速放棄），每通道逾時 15 秒；成功通道記住下次優先，
+   無成功記憶時首選雙通道（證交所 site/link）並行競速、先到先用，其餘通道循序嘗試，每通道逾時 8 秒；成功通道記住下次優先單獨使用，
    該通道失敗即清除記憶。所有請求帶 cache-busting 參數，避免 webview 快取舊回應。
    2026-12-21 伺服器端實測：MIS 與 Yahoo 經 corsproxy.site/link 皆 200 且 ACAO:*；
    Yahoo 經通道曾回 429 限流，故列為備援。 */
@@ -594,23 +597,44 @@ async function refresh(manual){
   btn.disabled = true; btn.textContent = "抓取中…";
   var attempts = buildAttempts();
   var failures = [];
+  function succeed(at, out){
+    state.quotes = out; state.live = true; state.winner = at.key;
+    state.sourceLabel = (at.source === "mis"
+      ? "證交所即時行情"
+      : "Yahoo 延遲行情（約延遲 15–20 分鐘）") + "・" + at.channel.name + "通道";
+    pushHist(out);
+    document.getElementById("errbox").className = "errbox";
+    render();
+    setStatus("live", "已連線・<b>" +
+      (at.source === "mis" ? "證交所即時行情" : "Yahoo 延遲行情") +
+      "</b>（" + at.channel.name + "通道）・資料時間 <b>" + timeStr(quotesEpoch(out)) + "</b>" +
+      (state.auto ? "・60 秒後自動更新" : ""));
+  }
   try {
-    for(var i = 0; i < attempts.length; i++){
+    var startIdx = 0;
+    if(!state.winner && attempts.length >= 2 && typeof Promise.any === "function"){
+      setStatus("stale", "正在抓取行情：<b>證交所即時</b>雙通道並行…");
+      try {
+        var raced = await Promise.any(attempts.slice(0, 2).map(function(at){
+          return runAttempt(at).then(
+            function(out){ return { at: at, out: out }; },
+            function(e){ throw { at: at, e: e }; });
+        }));
+        succeed(raced.at, raced.out);
+        return;
+      } catch(agg) {
+        ((agg && agg.errors) || []).forEach(function(x){
+          failures.push(x.at.label + "：" + reasonText(x.e));
+        });
+        startIdx = 2;
+      }
+    }
+    for(var i = startIdx; i < attempts.length; i++){
       var at = attempts[i];
       setStatus("stale", "正在抓取行情：嘗試 <b>" + at.label + "</b>（" + (i + 1) + "/" + attempts.length + "）…");
       try {
         var out = await runAttempt(at);
-        state.quotes = out; state.live = true; state.winner = at.key;
-        state.sourceLabel = (at.source === "mis"
-          ? "證交所即時行情"
-          : "Yahoo 延遲行情（約延遲 15–20 分鐘）") + "・" + at.channel.name + "通道";
-        pushHist(out);
-        document.getElementById("errbox").className = "errbox";
-        render();
-        setStatus("live", "已連線・<b>" +
-          (at.source === "mis" ? "證交所即時行情" : "Yahoo 延遲行情") +
-          "</b>（" + at.channel.name + "通道）・資料時間 <b>" + timeStr(quotesEpoch(out)) + "</b>" +
-          (state.auto ? "・60 秒後自動更新" : ""));
+        succeed(at, out);
         return;
       } catch(e) {
         failures.push(at.label + "：" + reasonText(e));
@@ -661,6 +685,50 @@ document.querySelectorAll("th.sortable").forEach(function(th){
     render();
   });
 });
+
+
+var MARKETS={TWII:{sym:"%5ETWII",label:"加權指數"},KS11:{sym:"%5EKS11",label:"KOSPI"},SOXL:{sym:"SOXL",label:"SOXL"}};
+var curMarket="KS11";
+async function loadMarket(m){
+ curMarket=m;
+ ["TWII","KS11","SOXL"].forEach(function(k){document.getElementById("m"+k).style.opacity=k===m?"1":"0.55"});
+ var box=document.getElementById("marketChart");
+ box.innerHTML='<p class="flat" style="margin:8px 0">'+MARKETS[m].label+' 走勢載入中…</p>';
+ var proxies=["https://corsproxy.site/?","https://corsproxy.link/?","https://api.allorigins.win/raw?url="];
+ var data=null;
+ for(var pi=0;pi<proxies.length&&!data;pi++){
+  try{
+   var target="https://query1.finance.yahoo.com/v8/finance/chart/"+MARKETS[m].sym+"?interval=5m&range=1d&includePrePost=true&_="+Date.now();
+   var r=await fetch(proxies[pi]+encodeURIComponent(target),{cache:"no-store"});
+   if(r.ok)data=await r.json();
+  }catch(e){}
+ }
+ if(curMarket!==m)return;
+ if(!data||!data.chart||!data.chart.result){box.innerHTML='<p class="flat" style="margin:8px 0">'+MARKETS[m].label+' 走勢載入失敗，按重新整理再試</p>';return}
+ var res=data.chart.result[0],prev=res.meta.chartPreviousClose||res.meta.previousClose;
+ var closes=res.indicators.quote[0].close;
+ var pts=res.timestamp.map(function(t,i){return{t:t,v:closes[i]!=null?(closes[i]/prev-1)*100:null}}).filter(function(p){return p.v!==null});
+ if(pts.length<2){box.innerHTML='<p class="flat" style="margin:8px 0">走勢資料不足</p>';return}
+ var last=pts[pts.length-1].v,price=res.meta.regularMarketPrice;
+ document.getElementById("marketInfo").textContent=MARKETS[m].label+" "+(price?price.toLocaleString():"")+" ("+(last>0?"+":"")+last.toFixed(2)+"%)";
+ var W=640,H=220,P=44,vs=pts.map(function(p){return p.v});
+ var mn=Math.min.apply(null,vs.concat([0])),mx=Math.max.apply(null,vs.concat([0])),pad=(mx-mn)*0.12||0.5;mn-=pad;mx+=pad;
+ var x=function(i){return P+i*(W-2*P)/(pts.length-1)},y=function(v){return 12+(H-44)*(1-(v-mn)/(mx-mn))};
+ var line=pts.map(function(p,i){return x(i).toFixed(1)+","+y(p.v).toFixed(1)}).join(" ");
+ var color=last>=0?"#ff4d4d":"#2ecc71",g="";
+ for(var i=0;i<=4;i++){var v=mn+(mx-mn)*i/4;
+  g+='<line x1="'+P+'" y1="'+y(v)+'" x2="'+(W-P)+'" y2="'+y(v)+'" stroke="#23272f"/><text x="4" y="'+(y(v)+4)+'" fill="#6b7c8c" font-size="11">'+v.toFixed(1)+'%</text>'}
+ var seen={};
+ pts.forEach(function(p,i){var d=new Date(p.t*1000);
+  if(d.getMinutes()===0&&!seen[d.getHours()]){seen[d.getHours()]=1;
+   g+='<text x="'+(x(i)-14)+'" y="'+(H-8)+'" fill="#6b7c8c" font-size="11">'+String(d.getHours()).padStart(2,"0")+':00</text>'}});
+ box.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+MARKETS[m].label+'走勢圖">'+g+
+  '<line x1="'+P+'" y1="'+y(0)+'" x2="'+(W-P)+'" y2="'+y(0)+'" stroke="#3b4356" stroke-dasharray="4 4"/>'+
+  '<polyline points="'+line+'" fill="none" stroke="'+color+'" stroke-width="2.5" stroke-linejoin="round"/></svg>';
+}
+["TWII","KS11","SOXL"].forEach(function(k){document.getElementById("m"+k).addEventListener("click",function(){loadMarket(k)})});
+loadMarket("KS11");
+setInterval(function(){loadMarket(curMarket)},60000);
 
 seedHist();
 render();

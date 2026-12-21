@@ -694,14 +694,16 @@ async function loadMarket(m){
  ["TWII","KS11","SOXL"].forEach(function(k){document.getElementById("m"+k).style.opacity=k===m?"1":"0.55"});
  var box=document.getElementById("marketChart");
  box.innerHTML='<p class="flat" style="margin:8px 0">'+MARKETS[m].label+' 走勢載入中…</p>';
- var proxies=["https://corsproxy.site/?","https://corsproxy.link/?","https://api.allorigins.win/raw?url="];
+ var proxies=["https://corsproxy.site/?","https://corsproxy.link/?","https://api.allorigins.win/raw?url=","https://corsproxy.io/?url=","https://api.codetabs.com/v1/proxy?quest="];
  var data=null;
- for(var pi=0;pi<proxies.length&&!data;pi++){
-  try{
-   var target="https://query1.finance.yahoo.com/v8/finance/chart/"+MARKETS[m].sym+"?interval=5m&range=1d&includePrePost=true&_="+Date.now();
-   var r=await fetch(proxies[pi]+encodeURIComponent(target),{cache:"no-store"});
-   if(r.ok)data=await r.json();
-  }catch(e){}
+ for(var hi=0;hi<2&&!data;hi++){
+  for(var pi=0;pi<proxies.length&&!data;pi++){
+   try{
+    var target="https://query"+(hi+1)+".finance.yahoo.com/v8/finance/chart/"+MARKETS[m].sym+"?interval=5m&range=1d&includePrePost=true&_="+Date.now();
+    var r=await fetch(proxies[pi]+encodeURIComponent(target),{cache:"no-store"});
+    if(r.ok){var j=await r.json();if(j&&j.chart&&j.chart.result)data=j}
+   }catch(e){}
+  }
  }
  if(curMarket!==m)return;
  if(!data||!data.chart||!data.chart.result){box.innerHTML='<p class="flat" style="margin:8px 0">'+MARKETS[m].label+' 走勢載入失敗，按重新整理再試</p>';return}

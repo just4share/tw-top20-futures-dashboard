@@ -41,7 +41,7 @@ svg{width:100%;height:220px;display:block}
 <div id="chOverall"></div></div>
 
 </div>
-<div class="note">資料來源：證交所即時行情優先、Yahoo 延遲行情備援（走勢圖為盤中 5 分鐘）；以現貨推估期貨方向，僅供研究，不構成投資建議。（v5）</div>
+<div class="note">資料來源：證交所即時行情優先、Yahoo 延遲行情備援（走勢圖為盤中 5 分鐘）；以現貨推估期貨方向，僅供研究，不構成投資建議。（v6）</div>
 <div class="tabs"><button class="on">儀表板</button><button id="tab2">個股走勢</button><button id="tab3">明細</button></div>
 <script>
 const STOCKS=[
@@ -64,7 +64,7 @@ const firstNum=s=>{if(!s)return null;for(const p of String(s).split("_")){const 
 const sumNums=s=>!s?0:String(s).split("_").reduce((a,p)=>a+(num(p)||0),0);
 async function fetchJson(url,ms=8000){const c=new AbortController();const t=setTimeout(()=>c.abort(),ms);
  try{const r=await fetch(url,{signal:c.signal,cache:"no-store"});if(!r.ok)throw new Error(r.status);return await r.json()}finally{clearTimeout(t)}}
-const PROXIES=["https://corsproxy.site/?","https://corsproxy.link/?","https://api.allorigins.win/raw?url="];
+const PROXIES=["https://corsproxy.site/?","https://corsproxy.link/?","https://api.allorigins.win/raw?url=","https://corsproxy.io/?url=","https://api.codetabs.com/v1/proxy?quest="];
 let WINNER=null;
 async function viaProxies(target){let e;const order=WINNER?[WINNER,...PROXIES.filter(p=>p!==WINNER)]:PROXIES;
  for(const p of order){try{const r=await fetchJson(p+encodeURIComponent(target));WINNER=p;return r}catch(x){e=x;if(WINNER===p)WINNER=null}}throw e}

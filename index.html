@@ -411,7 +411,7 @@ function fetchJson(url, wrap){
   return new Promise(function(resolve, reject){
     var ctrl = ("AbortController" in window) ? new AbortController() : null;
     var timedOut = false;
-    var to = setTimeout(function(){ timedOut = true; if(ctrl) ctrl.abort(); }, 15000);
+    var to = setTimeout(function(){ timedOut = true; if(ctrl) ctrl.abort(); }, 8000);
     var opts = { cache:"no-store" };
     if(ctrl) opts.signal = ctrl.signal;
     fetch(url, opts)
@@ -561,20 +561,22 @@ async function runAttempt(at){
     return out;
   }
   var out2 = {};
-  for(var i = 0; i < CHUNKS.length; i++){
-    var jj = await fetchJson(at.channel.make(sparkUrl(CHUNKS[i], cb), cb), at.channel.wrap);
+  var parts = await Promise.all(CHUNKS.map(function(chunk){
+    return fetchJson(at.channel.make(sparkUrl(chunk, cb), cb), at.channel.wrap);
+  }));
+  parts.forEach(function(jj){
     if(!jj || !jj.spark || !Array.isArray(jj.spark.result) || !jj.spark.result.length){
       throw dataError("Yahoo 回應無資料");
     }
     parseSpark(jj, out2);
-  }
+  });
   if(validCount(out2) < 15) throw dataError("Yahoo 資料不完整（僅 " + validCount(out2) + " 檔有效）");
   return out2;
 }
 
 function reasonText(e){
   if(!e) return "未知錯誤";
-  if(e.kind === "timeout") return "連線逾時（15 秒無回應）";
+  if(e.kind === "timeout") return "連線逾時（8 秒無回應）";
   if(e.kind === "http"){
     return "通道回應 HTTP " + e.status +
       (e.status === 429 ? "（請求太頻繁被限流）" :

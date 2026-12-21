@@ -687,7 +687,7 @@ document.querySelectorAll("th.sortable").forEach(function(th){
 });
 
 
-var MARKETS={TWII:{sym:"%5ETWII",label:"加權指數"},KS11:{sym:"%5EKS11",label:"KOSPI"},SOXL:{sym:"SOXL",label:"SOXL"}};
+var MARKETS={TWII:{sym:"^TWII",label:"加權指數"},KS11:{sym:"^KS11",label:"KOSPI"},SOXL:{sym:"SOXL",label:"SOXL"}};
 var curMarket="KS11";
 async function loadMarket(m){
  curMarket=m;

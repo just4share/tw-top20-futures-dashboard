@@ -41,7 +41,7 @@ svg{width:100%;height:220px;display:block}
 <div id="chOverall"></div></div>
 
 </div>
-<div class="note">資料來源：證交所即時行情優先、Yahoo 延遲行情備援（走勢圖為盤中 5 分鐘）；以現貨推估期貨方向，僅供研究，不構成投資建議。（v6）</div>
+<div class="note">資料來源：證交所即時行情優先、Yahoo 延遲行情備援（走勢圖為盤中 5 分鐘）；以現貨推估期貨方向，僅供研究，不構成投資建議。（v7）</div>
 <div class="tabs"><button class="on">儀表板</button><button id="tab2">個股走勢</button><button id="tab3">明細</button></div>
 <script>
 const STOCKS=[
@@ -55,7 +55,7 @@ const STOCKS=[
 ["7769","鴻勁",15.2],["5274","信驊",15.1,"otc"],["2344","華邦電",15.0],["2892","第一金",15.0],["2883","凱基金",14.9],
 ["2301","光寶科",14.6],["1216","統一",13.2],["2360","致茂",13.0],["3661","世芯-KY",12.4],["5880","合庫金",12.1],
 ["2379","瑞昱",12.0],["3045","台灣大",11.8],["4904","遠傳",11.4],["1301","台塑",11.1],["6223","旺矽",10.5,"otc"]];
-let market="TWII";const MARKETS={TWII:{sym:"%5ETWII",label:"加權指數",color:"#c08a72"},KS11:{sym:"%5EKS11",label:"KOSPI",color:"#8a9aac"},SOXL:{sym:"SOXL",label:"SOXL",color:"#a8b87a"}};
+let market="TWII";const MARKETS={TWII:{sym:"^TWII",label:"加權指數",color:"#c08a72"},KS11:{sym:"^KS11",label:"KOSPI",color:"#8a9aac"},SOXL:{sym:"SOXL",label:"SOXL",color:"#a8b87a"}};
 let N=20,sel="2330",auto=true,timer=null,last=null,seriesData=null,indexSeries=null;
 const INDEX_SNAPSHOT=[{"t": 1797814800, "v": 1.073}, {"t": 1797815100, "v": 1.056}, {"t": 1797815400, "v": 1.365}, {"t": 1797815700, "v": 1.278}, {"t": 1797816000, "v": 1.339}, {"t": 1797816300, "v": 1.03}, {"t": 1797816600, "v": 1.321}, {"t": 1797816900, "v": 1.314}, {"t": 1797817200, "v": 1.742}, {"t": 1797817500, "v": 2.157}, {"t": 1797817800, "v": 2.021}, {"t": 1797818100, "v": 1.866}, {"t": 1797818400, "v": 2.262}, {"t": 1797818700, "v": 2.25}, {"t": 1797819000, "v": 2.742}, {"t": 1797819300, "v": 2.761}, {"t": 1797819600, "v": 2.904}, {"t": 1797819900, "v": 2.877}, {"t": 1797820200, "v": 2.485}, {"t": 1797820500, "v": 2.462}, {"t": 1797820800, "v": 2.244}, {"t": 1797821100, "v": 2.526}, {"t": 1797821400, "v": 2.426}, {"t": 1797821700, "v": 2.645}, {"t": 1797822000, "v": 2.829}, {"t": 1797822300, "v": 2.8}, {"t": 1797822600, "v": 2.906}, {"t": 1797822900, "v": 2.911}, {"t": 1797823200, "v": 2.983}, {"t": 1797823500, "v": 2.909}, {"t": 1797823800, "v": 2.727}, {"t": 1797824100, "v": 2.791}, {"t": 1797824400, "v": 2.849}, {"t": 1797824700, "v": 2.866}, {"t": 1797825000, "v": 2.831}, {"t": 1797825300, "v": 2.903}, {"t": 1797825600, "v": 2.887}, {"t": 1797825810, "v": 2.871}];
 const $=id=>document.getElementById(id);
@@ -109,7 +109,7 @@ async function loadSpark(){
  if(!Object.keys(out).length)throw new Error("empty");
  return{data:out,index,time,source:"Yahoo 延遲行情",series:ser};
 }
-async function loadIndexSeries(sym){sym=sym||"%5ETWII";
+async function loadIndexSeries(sym){sym=sym||"^TWII";
  for(const host of ["query1","query2"]){
   try{
    const d=await viaProxies("https://"+host+".finance.yahoo.com/v8/finance/chart/%5ETWII?interval=5m&range=1d&_="+Date.now());

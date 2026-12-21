@@ -54,6 +54,7 @@ const STOCKS=[
 ["2301","光寶科",14.6],["1216","統一",13.2],["2360","致茂",13.0],["3661","世芯-KY",12.4],["5880","合庫金",12.1],
 ["2379","瑞昱",12.0],["3045","台灣大",11.8],["4904","遠傳",11.4],["1301","台塑",11.1],["6223","旺矽",10.5,"otc"]];
 let N=20,sel="2330",auto=true,timer=null,last=null,seriesData=null,indexSeries=null;
+const INDEX_SNAPSHOT=[{"t": 1797814800, "v": 1.073}, {"t": 1797815100, "v": 1.056}, {"t": 1797815400, "v": 1.365}, {"t": 1797815700, "v": 1.278}, {"t": 1797816000, "v": 1.339}, {"t": 1797816300, "v": 1.03}, {"t": 1797816600, "v": 1.321}, {"t": 1797816900, "v": 1.314}, {"t": 1797817200, "v": 1.742}, {"t": 1797817500, "v": 2.157}, {"t": 1797817800, "v": 2.021}, {"t": 1797818100, "v": 1.866}, {"t": 1797818400, "v": 2.262}, {"t": 1797818700, "v": 2.25}, {"t": 1797819000, "v": 2.742}, {"t": 1797819300, "v": 2.761}, {"t": 1797819600, "v": 2.904}, {"t": 1797819900, "v": 2.877}, {"t": 1797820200, "v": 2.485}, {"t": 1797820500, "v": 2.462}, {"t": 1797820800, "v": 2.244}, {"t": 1797821100, "v": 2.526}, {"t": 1797821400, "v": 2.426}, {"t": 1797821700, "v": 2.645}, {"t": 1797822000, "v": 2.829}, {"t": 1797822300, "v": 2.8}, {"t": 1797822600, "v": 2.906}, {"t": 1797822900, "v": 2.911}, {"t": 1797823200, "v": 2.983}, {"t": 1797823500, "v": 2.909}, {"t": 1797823800, "v": 2.727}, {"t": 1797824100, "v": 2.791}, {"t": 1797824400, "v": 2.849}, {"t": 1797824700, "v": 2.866}, {"t": 1797825000, "v": 2.831}, {"t": 1797825300, "v": 2.903}, {"t": 1797825600, "v": 2.887}, {"t": 1797825810, "v": 2.871}];
 const $=id=>document.getElementById(id);
 const num=v=>{const n=parseFloat(v);return isNaN(n)?null:n};
 const firstNum=s=>{if(!s)return null;for(const p of String(s).split("_")){const n=num(p);if(n!==null)return n}return null};
@@ -166,7 +167,8 @@ async function load(){
  const sparkP=loadSpark().catch(()=>null);
  try{last=await loadMIS()}catch(e){const sp=await sparkP;if(sp){last=sp}else{$("status").textContent="連線失敗，按重新整理再試（VPN 可能阻擋）";return}}
  const sp=await sparkP;if(sp&&sp.series)seriesData=sp.series;
- indexSeries=await loadIndexSeries()||(seriesData?seriesData["^TWII"]:null);
+ indexSeries=await loadIndexSeries()||(seriesData?seriesData["^TWII"]:null)||indexSeries||INDEX_SNAPSHOT;
+ if(!indexSeries||indexSeries===INDEX_SNAPSHOT){setTimeout(async()=>{const s2=await loadIndexSeries();if(s2){indexSeries=s2;render()}},8000)}
  if(!last.index&&sp)last.index=sp.index;
  render();schedule();
 }

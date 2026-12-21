@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>專案進度追蹤表</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:"Microsoft JhengHei",Arial,sans-serif;background:#0f1115;color:#c9ced6;font-size:14px}
+header{background:#15181e;border-bottom:1px solid #23272f;padding:10px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+h1{font-size:16px;font-weight:600;margin:0;color:#e5e7eb}
+.sub{color:#6b7280;font-size:12px}
+main{max-width:1100px;margin:14px auto;padding:0 12px}
+.card{background:#15181e;border:1px solid #23272f;border-radius:6px;padding:12px 14px;margin-bottom:12px}
+.kpis{display:flex;flex-wrap:wrap;gap:24px}
+.kpi b{display:block;font-size:20px;font-weight:600;color:#e5e7eb}
+.kpi span{font-size:12px;color:#6b7280}
+button{font:inherit;font-size:13px;padding:5px 12px;border:1px solid #2b3038;background:#1a1e25;border-radius:4px;cursor:pointer;color:#c9ced6}
+button.on{background:#232936;border-color:#3b4356;color:#e5e7eb}
+table{width:100%;border-collapse:collapse;background:#15181e}
+th,td{padding:6px 8px;border-bottom:1px solid #1e222a;text-align:right;white-space:nowrap}
+th{font-size:12px;color:#6b7280;font-weight:500;text-align:right}
+td:first-child,th:first-child{text-align:left}
+.up{color:#c45a5a}.dn{color:#4f9d6c}.flat{color:#6b7280}
+.bar{height:5px;background:#23272f;border-radius:3px;width:90px;display:inline-block;vertical-align:middle;position:relative}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:#4b5563}
+#status{font-size:12px;color:#6b7280}
+.note{font-size:12px;color:#6b7280;line-height:1.7}
+@media(max-width:640px){.hideS{display:none}th,td{padding:6px 5px;font-size:13px}}
+</style></head><body>
+<header><h1>專案進度追蹤表</h1><span class="sub">更新頻率 60 秒</span>
+<span style="flex:1"></span>
+<button id="b20" class="on">前 20 項</button><button id="b50">前 50 項</button>
+<button id="refresh">重新整理</button></header>
+<main>
+<div class="card"><div class="kpis">
+<div class="kpi"><span>綜合指標</span><b id="score">—</b></div>
+<div class="kpi"><span>整體進度</span><b id="wpct">—</b></div>
+<div class="kpi"><span>上升 / 下降</span><b id="breadth">—</b></div>
+<div class="kpi"><span>基準值</span><b id="index">—</b></div>
+</div><div id="status" style="margin-top:8px">載入中…</div></div>
+<div class="card" style="padding:4px 6px;overflow-x:auto">
+<table><thead><tr><th>項目</th><th>代號</th><th>目前值</th><th>變化</th><th class="hideS">區間位置</th><th class="hideS">買盤力道</th><th>指標</th></tr></thead>
+<tbody id="rows"></tbody></table></div>
+<p class="note">資料來源：臺灣證券交易所即時行情（經公開跨站通道），失敗時改用 Yahoo 延遲行情。以權值股現貨推估個股期貨方向，非直接期貨報價，僅供研究，不構成投資建議。名單與權重依 2026 年 12 月市值約略設定。</p>
+</main>
+<script>
+const STOCKS=[
+["2330","台積電",1720],["2454","聯發科",185.9],["2317","鴻海",95.4],["2308","台達電",87.5],["3711","日月光投控",72.4],
+["2881","富邦金",55.2],["1303","南亞",48.9],["2882","國泰金",42.9],["2412","中華電",40.5],["2383","台光電",40.5],
+["2382","廣達",35.7],["2891","中信金",33.7],["2303","聯電",33.2],["3037","欣興",31.7],["2408","南亞科",31.3],
+["2345","智邦",30.2],["3017","奇鋐",29.4],["6669","緯穎",29.2],["3443","創意",27.4],["2885","元大金",24.8],
+["3653","健策",24.1],["2887","台新新光金",24.0],["2395","研華",22.4],["2327","國巨",21.8],["6505","台塑化",20.7],
+["2884","玉山金",20.5],["2886","兆豐金",20.0],["2357","華碩",18.1],["2603","長榮",17.3],["3008","大立光",16.9],
+["2059","川湖",16.9],["6446","藥華藥",16.2],["2880","華南金",15.7],["2890","永豐金",15.7],["3231","緯創",15.6],
+["7769","鴻勁",15.2],["5274","信驊",15.1,"otc"],["2344","華邦電",15.0],["2892","第一金",15.0],["2883","凱基金",14.9],
+["2301","光寶科",14.6],["1216","統一",13.2],["2360","致茂",13.0],["3661","世芯-KY",12.4],["5880","合庫金",12.1],
+["2379","瑞昱",12.0],["3045","台灣大",11.8],["4904","遠傳",11.4],["1301","台塑",11.1],["6223","旺矽",10.5,"otc"]];
+let N=20,lastData=null;
+const $=id=>document.getElementById(id);
+function num(v){const n=parseFloat(v);return isNaN(n)?null:n}
+function firstNum(s){if(!s)return null;for(const p of String(s).split("_")){const n=num(p);if(n!==null)return n}return null}
+function sumNums(s){if(!s)return 0;return String(s).split("_").reduce((a,p)=>a+(num(p)||0),0)}
+async function fetchJson(url,ms=15000){const c=new AbortController();const t=setTimeout(()=>c.abort(),ms);
+ try{const r=await fetch(url,{signal:c.signal,cache:"no-store"});if(!r.ok)throw new Error(r.status);return await r.json()}finally{clearTimeout(t)}}
+const PROXIES=["https://corsproxy.site/?","https://corsproxy.link/?","https://api.allorigins.win/raw?url="];
+async function viaProxies(target){let err;for(const p of PROXIES){try{return await fetchJson(p+encodeURIComponent(target))}catch(e){err=e}}throw err}
+async function loadMIS(){
+ const list=STOCKS.slice(0,N);const out={};let index=null,time=null;
+ for(let i=0;i<list.length;i+=25){
+  const batch=list.slice(i,i+25);
+  const ex=batch.map(s=>(s[3]||"tse")+"_"+s[0]+".tw").join("|")+(i===0?"|tse_t00.tw":"");
+  const target="https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch="+ex+"&json=1&delay=0&_="+Date.now();
+  const d=await viaProxies(target);
+  for(const m of (d.msgArray||[])){
+   if(m.c==="t00"){const z=num(m.z),y=num(m.y);if(z&&y)index={v:z,pct:(z/y-1)*100};continue}
+   let z=num(m.z);const bid=firstNum(m.b),ask=firstNum(m.a);
+   if(z===null&&bid&&ask)z=(bid+ask)/2; if(z===null)z=bid||ask;
+   const y=num(m.y);if(!z||!y)continue;
+   const bq=sumNums(m.g),aq=sumNums(m.f);
+   out[m.c]={price:z,pct:(z/y-1)*100,hi:num(m.h),lo:num(m.l),force:(bq+aq)?(bq-aq)/(bq+aq):0};
+   if(m.tlong)time=new Date(+m.tlong);
+  }
+ }
+ if(Object.keys(out).length<list.length*0.8)throw new Error("資料不完整");
+ return{data:out,index,time,source:"證交所即時行情"};
+}
+async function loadYahoo(){
+ const list=STOCKS.slice(0,N);const out={};let index=null,time=null;
+ const syms=list.map(s=>s[0]+(s[3]==="otc"?".TWO":".TW")).concat(["^TWII"]);
+ for(let i=0;i<syms.length;i+=20){
+  const batch=syms.slice(i,i+20);
+  const target="https://query1.finance.yahoo.com/v8/finance/spark?symbols="+encodeURIComponent(batch.join(","))+"&range=1d&interval=5m&_="+Date.now();
+  const d=await viaProxies(target);
+  for(const sym of batch){const q=d[sym];if(!q||!q.close)continue;
+   const closes=q.close.filter(v=>v!=null);if(!closes.length)continue;
+   const price=closes[closes.length-1],prev=q.chartPreviousClose||q.previousClose;
+   if(!prev)continue;
+   const ts=q.timestamp?q.timestamp[q.timestamp.length-1]:null;if(ts)time=new Date(ts*1000);
+   if(sym==="^TWII"){index={v:price,pct:(price/prev-1)*100};continue}
+   out[sym.split(".")[0]]={price,pct:(price/prev-1)*100,hi:Math.max(...closes),lo:Math.min(...closes),force:0};
+  }
+ }
+ if(Object.keys(out).length<list.length*0.8)throw new Error("資料不完整");
+ return{data:out,index,time,source:"Yahoo 延遲行情"};
+}
+function render(r){
+ const list=STOCKS.slice(0,N);let wsum=0,wpct=0,score=0,up=0,dn=0,rows="";
+ for(const s of list){const d=r.data[s[0]];if(!d)continue;
+  const pos=(d.hi&&d.lo&&d.hi>d.lo)?Math.max(0,Math.min(1,(d.price-d.lo)/(d.hi-d.lo))):0.5;
+  const sc=Math.max(-5,Math.min(5,d.pct*1.2+(pos-0.5)*1.6+d.force*0.8));
+  wsum+=s[2];wpct+=s[2]*d.pct;score+=s[2]*sc;if(d.pct>0)up++;else if(d.pct<0)dn++;
+  const cls=d.pct>0?"up":d.pct<0?"dn":"flat",sign=d.pct>0?"+":"";
+  rows+="<tr><td>"+s[1]+"</td><td class='flat'>"+s[0]+"</td><td>"+d.price.toLocaleString(undefined,{maximumFractionDigits:2})+"</td>"+
+   "<td class='"+cls+"'>"+sign+d.pct.toFixed(2)+"%</td>"+
+   "<td class='hideS'><span class='bar'><i style='width:"+Math.round(pos*100)+"%'></i></span> "+Math.round(pos*100)+"%</td>"+
+   "<td class='hideS "+(d.force>0?"up":d.force<0?"dn":"flat")+"'>"+(d.force>0?"+":"")+d.force.toFixed(2)+"</td>"+
+   "<td class='"+(sc>0?"up":sc<0?"dn":"flat")+"'>"+(sc>0?"+":"")+sc.toFixed(2)+"</td></tr>";
+ }
+ $("rows").innerHTML=rows;
+ const sc=wsum?score/wsum:0,wp=wsum?wpct/wsum:0;
+ $("score").textContent=(sc>0?"+":"")+sc.toFixed(2);$("score").className=sc>0?"up":sc<0?"dn":"";
+ $("wpct").textContent=(wp>0?"+":"")+wp.toFixed(2)+"%";$("wpct").className=wp>0?"up":wp<0?"dn":"";
+ $("breadth").textContent=up+" / "+dn;
+ $("index").textContent=r.index?r.index.v.toLocaleString(undefined,{maximumFractionDigits:2}):"—";
+ const t=r.time?r.time.toLocaleString("zh-TW",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}):"";
+ $("status").textContent="已連線・"+r.source+"・資料時間 "+t+"・60 秒後自動更新";
+}
+async function load(){
+ $("status").textContent="更新中…";
+ try{lastData=await loadMIS()}catch(e){try{lastData=await loadYahoo()}catch(e2){
+  $("status").textContent="連線失敗，顯示最後資料。按「重新整理」再試一次（開著 VPN 時建議先關閉）。";return}}
+ render(lastData);
+}
+function setN(n){N=n;$("b20").className=n===20?"on":"";$("b50").className=n===50?"on":"";load()}
+$("b20").onclick=()=>setN(20);$("b50").onclick=()=>setN(50);$("refresh").onclick=load;
+load();setInterval(load,60000);
+</script></body></html>

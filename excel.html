@@ -36,10 +36,10 @@ svg{width:100%;height:220px;display:block}
 <div class="formula"><span class="cellref" id="cellref">A1</span><span><i>fx</i></span><span id="fx">=SUM(權重加權漲跌)</span><span id="status">載入中…</span></div>
 <div class="gridwrap"><table id="grid"></table></div>
 <div class="charts">
-<div class="chartbox"><h3>大盤走勢（加權指數相對昨收 %）</h3><div id="chOverall"></div></div>
+<div class="chartbox"><h3 id="chartTitle">大盤走勢（加權指數相對昨收 %）</h3><div id="chOverall"></div></div>
 
 </div>
-<div class="note">資料來源：證交所即時行情優先、Yahoo 延遲行情備援（走勢圖為盤中 5 分鐘）；以現貨推估期貨方向，僅供研究，不構成投資建議。（v3）</div>
+<div class="note">資料來源：證交所即時行情優先、Yahoo 延遲行情備援（走勢圖為盤中 5 分鐘）；以現貨推估期貨方向，僅供研究，不構成投資建議。（v4）</div>
 <div class="tabs"><button class="on">儀表板</button><button id="tab2">個股走勢</button><button id="tab3">明細</button></div>
 <script>
 const STOCKS=[
@@ -176,7 +176,7 @@ async function load(){
  catch(e){const sp=await sparkP;if(sp){last=sp;render()}else{$("status").textContent="連線失敗，按重新整理再試（VPN 可能阻擋）";schedule();return}}
  const [sp,idx]=await Promise.all([sparkP,indexP]);
  if(sp&&sp.series)seriesData=sp.series;
- if(idx)indexSeries=idx;else if(seriesData&&seriesData["^TWII"])indexSeries=seriesData["^TWII"];
+ if(idx){indexSeries=idx;$("chartTitle").textContent="大盤走勢（加權指數相對昨收 %）"}else if(seriesData&&seriesData["^TWII"]){indexSeries=seriesData["^TWII"];$("chartTitle").textContent="大盤走勢（加權指數相對昨收 %）"}
  if(!last.index&&sp)last.index=sp.index;
  render();schedule();
 }
@@ -186,6 +186,10 @@ $("b20").onclick=()=>setN(20);$("b50").onclick=()=>setN(50);$("refresh").onclick
 $("auto").onclick=()=>{auto=!auto;$("auto").className=auto?"on":"";$("auto").textContent="自動更新："+(auto?"開":"關");schedule()};
 $("tab2").onclick=()=>document.querySelector(".charts").scrollIntoView({behavior:"smooth"});
 $("tab3").onclick=()=>window.scrollTo({top:0,behavior:"smooth"});
-indexSeries=INDEX_SNAPSHOT;drawChart($("chOverall"),[{pts:indexSeries,color:"#c08a72",width:4}]);
+const snapDate=new Date(INDEX_SNAPSHOT[INDEX_SNAPSHOT.length-1].t*1000);
+const todayStr=new Date().toLocaleDateString("zh-TW",{timeZone:"Asia/Taipei"});
+const snapStr=snapDate.toLocaleDateString("zh-TW",{timeZone:"Asia/Taipei"});
+if(snapStr===todayStr){indexSeries=INDEX_SNAPSHOT;$("chartTitle").textContent="大盤走勢（加權指數相對昨收 %・快照 "+snapDate.toLocaleTimeString("zh-TW",{timeZone:"Asia/Taipei",hour:"2-digit",minute:"2-digit",hour12:false})+"，背景更新中）";drawChart($("chOverall"),[{pts:indexSeries,color:"#c08a72",width:4}])}
+else{$("chOverall").innerHTML="<div style='color:#6b7280;padding:20px'>大盤走勢資料載入中…</div>"}
 load();
 </script></body></html>
